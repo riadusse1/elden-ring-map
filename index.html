@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carte Interactive des Boss - Elden Ring</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: row;
+            height: 100vh; /* Verrouille la hauteur à l'écran */
+            max-height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+        }
+
+        /* Menu latéral gauche */
+        #sidebar {
+            width: 380px;
+            min-width: 380px;
+            background-color: #1a1a1a;
+            border: 2px solid #3d3d29;
+            padding: 15px;
+            overflow-y: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            margin-right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            height: 100%; /* S'aligne parfaitement sur la hauteur disponible */
+        }
+
+        #filter-bar {
+            display: flex;
+            gap: 8px;
+            border-bottom: 1px solid #3d3d29;
+            padding-bottom: 12px;
+        }
+
+        .filter-btn {
+            flex: 1;
+            background-color: #242424;
+            color: #fff;
+            border: 1px solid #555;
+            padding: 8px 5px;
+            font-size: 11px;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-align: center;
+        }
+
+        .filter-btn:hover { background-color: #333; }
+        .filter-btn.active[data-type="main"] { background-color: #ff3366; border-color: #fff; }
+        .filter-btn.active[data-type="opt"] { background-color: #2ecc71; border-color: #fff; }
+
+        h3 { margin: 10px 0 5px 0; font-size: 14px; }
+        .main-title { color: #ff3366; border-left: 3px solid #ff3366; padding-left: 8px; }
+        .opt-title { color: #2ecc71; border-left: 3px solid #2ecc71; padding-left: 8px; }
+
+        ul { list-style: none; padding: 0; margin: 0; }
+
+        li {
+            padding: 6px 10px;
+            margin: 4px 0;
+            background-color: #242424;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        li:hover { background-color: #333; transform: translateX(3px); }
+
+        .yt-link {
+            font-size: 10px;
+            color: #ff4444;
+            text-decoration: none;
+            border: 1px solid #ff4444;
+            padding: 2px 6px;
+            border-radius: 3px;
+            transition: all 0.2s;
+        }
+        .yt-link:hover { background-color: #ff4444; color: #fff; }
+
+        /* Conteneur principal de la carte */
+        #map-container {
+            flex-grow: 1;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #0b0b0b;
+            border: 2px solid #3d3d29;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        /* Empêche l'image de déborder et garde les proportions exactes */
+        #map-wrapper {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        #elden-map {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain; /* L'image n'est plus jamais coupée */
+            display: block;
+        }
+
+        #markers-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        /* Marqueurs stylisés */
+        .boss-number-marker {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: bold;
+            color: #fff;
+            cursor: pointer;
+            z-index: 10;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.8);
+            user-select: none;
+            pointer-events: auto;
+            transition: transform 0.2s;
+        }
+
+        .boss-number-marker:hover {
+            transform: translate(-50%, -50%) scale(1.3);
+            z-index: 999;
+        }
+
+        .marker-main { background-color: #ff3366; border: 1px solid #fff; }
+        .marker-opt { background-color: #2ecc71; border: 1px solid #fff; }
+
+        /* Tooltip */
+        .tooltip {
+            position: absolute;
+            background: rgba(15, 15, 15, 0.95);
+            color: #fff;
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 12px;
+            border: 1px solid #d4af37;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+            pointer-events: none;
+            display: none;
+            z-index: 1000;
+            white-space: nowrap;
+            transform: translate(-50%, -130%);
+        }
+
+        .tooltip .diff { font-weight: bold; margin-top: 3px; }
+        .diff-facile { color: #2ecc71; }
+        .diff-moyen { color: #f1c40f; }
+        .diff-difficile { color: #e67e22; }
+        .diff-cauchemardesque { color: #e74c3c; }
+
+        .active-boss-node {
+            border: 2px solid #ffffff !important;
+            box-shadow: 0 0 12px #fff;
+            transform: translate(-50%, -50%) scale(1.4) !important;
+            z-index: 999;
+        }
+        
+        .active-list-item {
+            background-color: #3d3d29 !important;
+            border-left: 3px solid #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div id="filter-bar">
+            <button class="filter-btn active" data-type="main">Boss Principaux</button>
+            <button class="filter-btn active" data-type="opt">Boss Secondaires</button>
+        </div>
+        
+        <div style="overflow-y: auto; flex-grow: 1;">
+            <h3 class="main-title">Boss Principaux</h3>
+            <ul id="main-boss-list"></ul>
+
+            <h3 class="opt-title">Boss Secondaires</h3>
+            <ul id="opt-boss-list"></ul>
+        </div>
+    </div>
+
+    <div id="map-container">
+        <div id="map-wrapper">
+            <img id="elden-map" src="carte.webp" alt="Elden Ring Official Map Layout">
+            <div id="markers-layer"></div>
+            <div id="boss-tooltip" class="tooltip"></div>
+        </div>
+    </div>
+
+    <script>
+        // Coordonnées ajustées et verrouillées sur le ratio de carte.webp non coupé
+        const bosses = [
+            // ================= BOSS PRINCIPAUX =================
+            { id: 1, name: "Margit le Déchu", type: "main", difficulty: "Moyen", top: "71.8%", left: "42.8%" },
+            { id: 2, name: "Godrick le Greffé", type: "main", difficulty: "Moyen", top: "72.0%", left: "38.5%" },
+            { id: 3, name: "Radahn le Fléau des Astres", type: "main", difficulty: "Difficile", top: "76.5%", left: "65.5%" },
+            { id: 4, name: "Rennala, Reine de la Pleine Lune", type: "main", difficulty: "Facile", top: "52.2%", left: "20.2%" },
+            { id: 5, name: "Godfrey, Premier Seigneur d'Elden", type: "main", difficulty: "Moyen", top: "42.5%", left: "47.2%" },
+            { id: 6, name: "Morgott, le Roi des Réprouvés", type: "main", difficulty: "Difficile", top: "41.5%", left: "49.0%" },
+            { id: 7, name: "Maliketh, la Lame d'Ébène", type: "main", difficulty: "Cauchemardesque", top: "51.5%", left: "91.0%" },
+            { id: 8, name: "Gideon Ofnir, l'Omniscient", type: "main", difficulty: "Facile", top: "43.5%", left: "46.5%" },
+            { id: 9, name: "Godfrey / Hoarah Loux", type: "main", difficulty: "Difficile", top: "43.2%", left: "48.2%" },
+            { id: 10, name: "Radagon de l'Ordre d'Or", type: "main", difficulty: "Difficile", top: "41.8%", left: "50.5%" },
+            { id: 11, name: "Bête d'Elden", type: "main", difficulty: "Difficile", top: "42.8%", left: "52.0%" },
+            { id: 12, name: "Rykard, Seigneur du Blasphème", type: "main", difficulty: "Moyen", top: "33.2%", left: "21.8%" },
+            { id: 13, name: "Malenia, Épée de Miquella", type: "main", difficulty: "Cauchemardesque", top: "14.2%", left: "66.2%" },
+            { id: 14, name: "Placidusax, Seigneur Dragon", type: "main", difficulty: "Cauchemardesque", top: "53.5%", left: "95.0%" },
+            { id: 15, name: "Astel, Rejeton du Vide", type: "main", difficulty: "Moyen", top: "67.0%", left: "18.0%" },
+
+            // ================= BOSS SECONDAIRES =================
+            { id: 16, name: "Dragon volant Agheel", type: "opt", difficulty: "Moyen", top: "79.2%", left: "46.2%" },
+            { id: 17, name: "Sentinelle de l'Arbre", type: "opt", difficulty: "Moyen", top: "77.8%", left: "43.5%" },
+            { id: 18, name: "Cavalier Crépusculaire (Nécrolimbe)", type: "opt", difficulty: "Facile", top: "84.0%", left: "45.8%" },
+            { id: 21, name: "Dragon de pierre d'éclat Smarag", type: "opt", difficulty: "Moyen", top: "57.2%", left: "17.5%" },
+            { id: 25, name: "Loup rouge de Radagon", type: "opt", difficulty: "Facile", top: "50.2%", left: "22.2%" },
+            { id: 28, name: "Avatar de l'Arbre-Monde (Liurnia Est)", type: "opt", difficulty: "Facile", top: "58.2%", left: "28.5%" },
+            { id: 30, name: "Bête de l'Étoile Filante", type: "opt", difficulty: "Difficile", top: "43.2%", left: "26.2%" },
+            { id: 33, name: "Cavaliers Crépusculaires (Caelid)", type: "opt", difficulty: "Moyen", top: "73.8%", left: "60.0%" },
+            { id: 34, name: "Dragon du dôme de glace Adula", type: "opt", difficulty: "Difficile", top: "44.2%", left: "18.2%" },
+            { id: 43, name: "Noble de la Peau Divine", type: "opt", difficulty: "Difficile", top: "31.2%", left: "24.2%" },
+            { id: 68, name: "Esprit d'Arbre Ulcéreux", type: "opt", difficulty: "Moyen", top: "28.2%", left: "21.2%" },
+            { id: 70, name: "Apôtre de la Peau Divine (Tour de Caelid)", type: "opt", difficulty: "Difficile", top: "68.8%", left: "64.2%" },
+            { id: 72, name: "Sieur magma Makar", type: "opt", difficulty: "Moyen", top: "41.2%", left: "29.8%" },
+            { id: 73, name: "Géant de Feu", type: "opt", difficulty: "Difficile", top: "46.2%", left: "66.5%" },
+            { id: 83, name: "Gargouilles Vaillantes", type: "opt", difficulty: "Difficile", top: "76.8%", left: "51.0%" },
+            { id: 85, name: "Chevalier de la rutilance Loretta", type: "opt", difficulty: "Moyen", top: "26.2%", left: "64.5%" },
+            { id: 89, name: "Duo de la Peau Divine", type: "opt", difficulty: "Cauchemardesque", top: "50.2%", left: "92.5%" }
+        ];
+
+        const mainList = document.getElementById('main-boss-list');
+        const optList = document.getElementById('opt-boss-list');
+        const markersLayer = document.getElementById('markers-layer');
+        const tooltip = document.getElementById('boss-tooltip');
+        const filterButtons = document.querySelectorAll('.filter-btn');
+
+        bosses.forEach((boss, index) => {
+            const uniqueId = `boss-${boss.id}-${index}`;
+            const searchQuery = encodeURIComponent(`${boss.name} elden ring fight combat`);
+            const ytUrl = `https://www.youtube.com/results?search_query=${searchQuery}`;
+
+            // 1. Liste dans la sidebar
+            const li = document.createElement('li');
+            li.id = `li-${uniqueId}`;
+            li.setAttribute('data-type', boss.type);
+            
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = `${boss.id}. ${boss.name}`;
+            li.appendChild(nameSpan);
+
+            const ytBtn = document.createElement('a');
+            ytBtn.href = ytUrl;
+            ytBtn.target = "_blank";
+            ytBtn.className = "yt-link";
+            ytBtn.textContent = "Vidéo 🎥";
+            ytBtn.addEventListener('click', (e) => e.stopPropagation()); 
+            li.appendChild(ytBtn);
+
+            // 2. Marqueurs sur la carte
+            const marker = document.createElement('div');
+            marker.id = `marker-${uniqueId}`;
+            marker.className = `boss-number-marker marker-${boss.type}`;
+            marker.style.top = boss.top;
+            marker.style.left = boss.left;
+            marker.textContent = boss.id;
+            marker.setAttribute('data-type', boss.type);
+
+            const showTooltip = () => {
+                tooltip.innerHTML = `<strong>N°${boss.id} - ${boss.name}</strong><br><div class="diff diff-${boss.difficulty.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}">Difficulté : ${boss.difficulty}</div>`;
+                tooltip.style.left = boss.left;
+                tooltip.style.top = boss.top;
+                tooltip.style.display = 'block';
+            };
+            const hideTooltip = () => tooltip.style.display = 'none';
+
+            marker.addEventListener('mouseenter', showTooltip);
+            marker.addEventListener('mouseleave', hideTooltip);
+
+            const handleSelect = () => {
+                document.querySelectorAll('.boss-number-marker').forEach(m => m.classList.remove('active-boss-node'));
+                document.querySelectorAll('#sidebar li').forEach(l => l.classList.remove('active-list-item'));
+                
+                marker.classList.add('active-boss-node');
+                li.classList.add('active-list-item');
+                li.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            };
+
+            marker.addEventListener('click', () => {
+                handleSelect();
+                window.open(ytUrl, '_blank');
+            });
+
+            li.addEventListener('click', handleSelect);
+
+            if (boss.type === 'main') {
+                mainList.appendChild(li);
+            } else {
+                optList.appendChild(li);
+            }
+            markersLayer.appendChild(marker);
+        });
+
+        // Gestion des filtres
+        filterButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                btn.classList.toggle('active');
+                const type = btn.getAttribute('data-type');
+                const isActive = btn.classList.contains('active');
+
+                document.querySelectorAll(`.boss-number-marker[data-type="${type}"], #sidebar li[data-type="${type}"]`).forEach(el => {
+                    el.style.display = isActive ? (el.tagName === 'LI' ? 'flex' : 'flex') : 'none';
+                });
+                tooltip.style.display = 'none';
+            });
+        });
+    </script>
+</body>
+</html>
