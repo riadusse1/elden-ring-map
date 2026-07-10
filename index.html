@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Carte Interactive des Boss - Elden Ring</title>
+    <title>Carte Interactive des Boss, Armes & Stuff - Elden Ring</title>
     <style>
         * {
             box-sizing: border-box;
@@ -42,9 +42,15 @@
 
         #filter-bar {
             display: flex;
+            flex-direction: column;
             gap: 8px;
             border-bottom: 1px solid #3d3d29;
             padding-bottom: 12px;
+        }
+
+        .filter-row {
+            display: flex;
+            gap: 6px;
         }
 
         .filter-btn {
@@ -64,10 +70,14 @@
         .filter-btn:hover { background-color: #333; }
         .filter-btn.active[data-type="main"] { background-color: #ff3366; border-color: #fff; }
         .filter-btn.active[data-type="opt"] { background-color: #2ecc71; border-color: #fff; }
+        .filter-btn.active[data-type="weapon"] { background-color: #d4af37; color: #121212; border-color: #fff; }
+        .filter-btn.active[data-type="stuff"] { background-color: #9b59b6; border-color: #fff; }
 
-        h3 { margin: 10px 0 5px 0; font-size: 14px; }
+        h3 { margin: 15px 0 5px 0; font-size: 14px; }
         .main-title { color: #ff3366; border-left: 3px solid #ff3366; padding-left: 8px; }
         .opt-title { color: #2ecc71; border-left: 3px solid #2ecc71; padding-left: 8px; }
+        .weapon-title { color: #d4af37; border-left: 3px solid #d4af37; padding-left: 8px; }
+        .stuff-title { color: #9b59b6; border-left: 3px solid #9b59b6; padding-left: 8px; }
 
         ul { list-style: none; padding: 0; margin: 0; }
 
@@ -148,7 +158,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 11px;
+            font-size: 10px;
             font-weight: bold;
             color: #fff;
             cursor: pointer;
@@ -166,6 +176,8 @@
 
         .marker-main { background-color: #ff3366; border: 1px solid #fff; }
         .marker-opt { background-color: #2ecc71; border: 1px solid #fff; }
+        .marker-weapon { background-color: #d4af37; color: #121212; border: 1px solid #fff; }
+        .marker-stuff { background-color: #9b59b6; border: 1px solid #fff; }
 
         /* Tooltip */
         .tooltip {
@@ -189,6 +201,8 @@
         .diff-moyen { color: #f1c40f; }
         .diff-difficile { color: #e67e22; }
         .diff-cauchemardesque { color: #e74c3c; }
+        .diff-weapon { color: #d4af37; }
+        .diff-stuff { color: #af7ac5; }
 
         .active-boss-node {
             border: 2px solid #ffffff !important;
@@ -207,8 +221,14 @@
 
     <div id="sidebar">
         <div id="filter-bar">
-            <button class="filter-btn active" data-type="main">Boss Principaux</button>
-            <button class="filter-btn active" data-type="opt">Boss Secondaires</button>
+            <div class="filter-row" style="margin-bottom: 6px;">
+                <button class="filter-btn active" data-type="main">Boss Principaux</button>
+                <button class="filter-btn active" data-type="opt">Boss Secondaires</button>
+            </div>
+            <div class="filter-row">
+                <button class="filter-btn active" data-type="weapon">⚔️ Armes Méta</button>
+                <button class="filter-btn active" data-type="stuff">🛡️ Équipement</button>
+            </div>
         </div>
         
         <div style="overflow-y: auto; flex-grow: 1;">
@@ -217,6 +237,12 @@
 
             <h3 class="opt-title">Boss Secondaires</h3>
             <ul id="opt-boss-list"></ul>
+
+            <h3 class="weapon-title">Armes Légendaires</h3>
+            <ul id="weapon-list"></ul>
+
+            <h3 class="stuff-title">Stuff & Panoplies</h3>
+            <ul id="stuff-list"></ul>
         </div>
     </div>
 
@@ -229,86 +255,123 @@
     </div>
 
     <script>
-        // Coordonnées ajustées et verrouillées sur le ratio de carte.webp non coupé
-        const bosses = [
+        // Base de données unifiée incluant Boss, Armes et Panoplies Élite
+        const items = [
             // ================= BOSS PRINCIPAUX =================
-            { id: 1, name: "Margit le Déchu", type: "main", difficulty: "Moyen", top: "71.8%", left: "42.8%" },
-            { id: 2, name: "Godrick le Greffé", type: "main", difficulty: "Moyen", top: "72.0%", left: "38.5%" },
-            { id: 3, name: "Radahn le Fléau des Astres", type: "main", difficulty: "Difficile", top: "76.5%", left: "65.5%" },
-            { id: 4, name: "Rennala, Reine de la Pleine Lune", type: "main", difficulty: "Facile", top: "52.2%", left: "20.2%" },
-            { id: 5, name: "Godfrey, Premier Seigneur d'Elden", type: "main", difficulty: "Moyen", top: "42.5%", left: "47.2%" },
-            { id: 6, name: "Morgott, le Roi des Réprouvés", type: "main", difficulty: "Difficile", top: "41.5%", left: "49.0%" },
-            { id: 7, name: "Maliketh, la Lame d'Ébène", type: "main", difficulty: "Cauchemardesque", top: "51.5%", left: "91.0%" },
-            { id: 8, name: "Gideon Ofnir, l'Omniscient", type: "main", difficulty: "Facile", top: "43.5%", left: "46.5%" },
-            { id: 9, name: "Godfrey / Hoarah Loux", type: "main", difficulty: "Difficile", top: "43.2%", left: "48.2%" },
-            { id: 10, name: "Radagon de l'Ordre d'Or", type: "main", difficulty: "Difficile", top: "41.8%", left: "50.5%" },
-            { id: 11, name: "Bête d'Elden", type: "main", difficulty: "Difficile", top: "42.8%", left: "52.0%" },
-            { id: 12, name: "Rykard, Seigneur du Blasphème", type: "main", difficulty: "Moyen", top: "33.2%", left: "21.8%" },
-            { id: 13, name: "Malenia, Épée de Miquella", type: "main", difficulty: "Cauchemardesque", top: "14.2%", left: "66.2%" },
-            { id: 14, name: "Placidusax, Seigneur Dragon", type: "main", difficulty: "Cauchemardesque", top: "53.5%", left: "95.0%" },
-            { id: 15, name: "Astel, Rejeton du Vide", type: "main", difficulty: "Moyen", top: "67.0%", left: "18.0%" },
+            { id: 1, name: "Margit le Déchu", type: "main", difficulty: "Moyen", top: "71.8%", left: "42.8%", ytQuery: "fight combat" },
+            { id: 2, name: "Godrick le Greffé", type: "main", difficulty: "Moyen", top: "72.0%", left: "38.5%", ytQuery: "fight combat" },
+            { id: 3, name: "Radahn le Fléau des Astres", type: "main", difficulty: "Difficile", top: "76.5%", left: "65.5%", ytQuery: "fight combat" },
+            { id: 4, name: "Rennala, Reine de la Pleine Lune", type: "main", difficulty: "Facile", top: "52.2%", left: "20.2%", ytQuery: "fight combat" },
+            { id: 5, name: "Godfrey, Premier Seigneur d'Elden", type: "main", difficulty: "Moyen", top: "42.5%", left: "47.2%", ytQuery: "fight combat" },
+            { id: 6, name: "Morgott, le Roi des Réprouvés", type: "main", difficulty: "Difficile", top: "41.5%", left: "49.0%", ytQuery: "fight combat" },
+            { id: 7, name: "Maliketh, la Lame d'Ébène", type: "main", difficulty: "Cauchemardesque", top: "51.5%", left: "91.0%", ytQuery: "fight combat" },
+            { id: 8, name: "Gideon Ofnir, l'Omniscient", type: "main", difficulty: "Facile", top: "43.5%", left: "46.5%", ytQuery: "fight combat" },
+            { id: 9, name: "Godfrey / Hoarah Loux", type: "main", difficulty: "Difficile", top: "43.2%", left: "48.2%", ytQuery: "fight combat" },
+            { id: 10, name: "Radagon de l'Ordre d'Or", type: "main", difficulty: "Difficile", top: "41.8%", left: "50.5%", ytQuery: "fight combat" },
+            { id: 11, name: "Bête d'Elden", type: "main", difficulty: "Difficile", top: "42.8%", left: "52.0%", ytQuery: "fight combat" },
+            { id: 12, name: "Rykard, Seigneur du Blasphème", type: "main", difficulty: "Moyen", top: "33.2%", left: "21.8%", ytQuery: "fight combat" },
+            { id: 13, name: "Malenia, Épée de Miquella", type: "main", difficulty: "Cauchemardesque", top: "14.2%", left: "66.2%", ytQuery: "fight combat" },
+            { id: 14, name: "Placidusax, Seigneur Dragon", type: "main", difficulty: "Cauchemardesque", top: "53.5%", left: "95.0%", ytQuery: "fight combat" },
+            { id: 15, name: "Astel, Rejeton du Vide", type: "main", difficulty: "Moyen", top: "67.0%", left: "18.0%", ytQuery: "fight combat" },
 
             // ================= BOSS SECONDAIRES =================
-            { id: 16, name: "Dragon volant Agheel", type: "opt", difficulty: "Moyen", top: "79.2%", left: "46.2%" },
-            { id: 17, name: "Sentinelle de l'Arbre", type: "opt", difficulty: "Moyen", top: "77.8%", left: "43.5%" },
-            { id: 18, name: "Cavalier Crépusculaire (Nécrolimbe)", type: "opt", difficulty: "Facile", top: "84.0%", left: "45.8%" },
-            { id: 21, name: "Dragon de pierre d'éclat Smarag", type: "opt", difficulty: "Moyen", top: "57.2%", left: "17.5%" },
-            { id: 25, name: "Loup rouge de Radagon", type: "opt", difficulty: "Facile", top: "50.2%", left: "22.2%" },
-            { id: 28, name: "Avatar de l'Arbre-Monde (Liurnia Est)", type: "opt", difficulty: "Facile", top: "58.2%", left: "28.5%" },
-            { id: 30, name: "Bête de l'Étoile Filante", type: "opt", difficulty: "Difficile", top: "43.2%", left: "26.2%" },
-            { id: 33, name: "Cavaliers Crépusculaires (Caelid)", type: "opt", difficulty: "Moyen", top: "73.8%", left: "60.0%" },
-            { id: 34, name: "Dragon du dôme de glace Adula", type: "opt", difficulty: "Difficile", top: "44.2%", left: "18.2%" },
-            { id: 43, name: "Noble de la Peau Divine", type: "opt", difficulty: "Difficile", top: "31.2%", left: "24.2%" },
-            { id: 68, name: "Esprit d'Arbre Ulcéreux", type: "opt", difficulty: "Moyen", top: "28.2%", left: "21.2%" },
-            { id: 70, name: "Apôtre de la Peau Divine (Tour de Caelid)", type: "opt", difficulty: "Difficile", top: "68.8%", left: "64.2%" },
-            { id: 72, name: "Sieur magma Makar", type: "opt", difficulty: "Moyen", top: "41.2%", left: "29.8%" },
-            { id: 73, name: "Géant de Feu", type: "opt", difficulty: "Difficile", top: "46.2%", left: "66.5%" },
-            { id: 83, name: "Gargouilles Vaillantes", type: "opt", difficulty: "Difficile", top: "76.8%", left: "51.0%" },
-            { id: 85, name: "Chevalier de la rutilance Loretta", type: "opt", difficulty: "Moyen", top: "26.2%", left: "64.5%" },
-            { id: 89, name: "Duo de la Peau Divine", type: "opt", difficulty: "Cauchemardesque", top: "50.2%", left: "92.5%" }
+            { id: 16, name: "Dragon volant Agheel", type: "opt", difficulty: "Moyen", top: "79.2%", left: "46.2%", ytQuery: "fight combat" },
+            { id: 17, name: "Sentinelle de l'Arbre", type: "opt", difficulty: "Moyen", top: "77.8%", left: "43.5%", ytQuery: "fight combat" },
+            { id: 18, name: "Cavalier Crépusculaire (Nécrolimbe)", type: "opt", difficulty: "Facile", top: "84.0%", left: "45.8%", ytQuery: "fight combat" },
+            { id: 21, name: "Dragon de pierre d'éclat Smarag", type: "opt", difficulty: "Moyen", top: "57.2%", left: "17.5%", ytQuery: "fight combat" },
+            { id: 25, name: "Loup rouge de Radagon", type: "opt", difficulty: "Facile", top: "50.2%", left: "22.2%", ytQuery: "fight combat" },
+            { id: 28, name: "Avatar de l'Arbre-Monde (Liurnia Est)", type: "opt", difficulty: "Facile", top: "58.2%", left: "28.5%", ytQuery: "fight combat" },
+            { id: 30, name: "Bête de l'Étoile Filante", type: "opt", difficulty: "Difficile", top: "43.2%", left: "26.2%", ytQuery: "fight combat" },
+            { id: 33, name: "Cavaliers Crépusculaires (Caelid)", type: "opt", difficulty: "Moyen", top: "73.8%", left: "60.0%", ytQuery: "fight combat" },
+            { id: 34, name: "Dragon du dôme de glace Adula", type: "opt", difficulty: "Difficile", top: "44.2%", left: "18.2%", ytQuery: "fight combat" },
+            { id: 43, name: "Noble de la Peau Divine", type: "opt", difficulty: "Difficile", top: "31.2%", left: "24.2%", ytQuery: "fight combat" },
+            { id: 68, name: "Esprit d'Arbre Ulcéreux", type: "opt", difficulty: "Moyen", top: "28.2%", left: "21.2%", ytQuery: "fight combat" },
+            { id: 70, name: "Apôtre de la Peau Divine (Tour de Caelid)", type: "opt", difficulty: "Difficile", top: "68.8%", left: "64.2%", ytQuery: "fight combat" },
+            { id: 72, name: "Sieur magma Makar", type: "opt", difficulty: "Moyen", top: "41.2%", left: "29.8%", ytQuery: "fight combat" },
+            { id: 73, name: "Géant de Feu", type: "opt", difficulty: "Difficile", top: "46.2%", left: "66.5%", ytQuery: "fight combat" },
+            { id: 83, name: "Gargouilles Vaillantes", type: "opt", difficulty: "Difficile", top: "76.8%", left: "51.0%", ytQuery: "fight combat" },
+            { id: 85, name: "Chevalier de la rutilance Loretta", type: "opt", difficulty: "Moyen", top: "26.2%", left: "64.5%", ytQuery: "fight combat" },
+            { id: 89, name: "Duo de la Peau Divine", type: "opt", difficulty: "Cauchemardesque", top: "50.2%", left: "92.5%", ytQuery: "fight combat" },
+
+            // ================= ARMES LES PLUS CÔTÉES =================
+            { id: "W1", name: "Croc du Limier (Bloodhound's Fang)", type: "weapon", difficulty: "Geôle de Nécrolimbe (Sud)", top: "82.5%", left: "46.5%", ytQuery: "how to get" },
+            { id: "W2", name: "Rivière de sang (Rivers of Blood)", type: "weapon", difficulty: "Église du Repos (Cimes)", top: "48.2%", left: "71.2%", ytQuery: "how to get" },
+            { id: "W3", name: "Espadon de la lune noire (Dark Moon)", type: "weapon", difficulty: "Cathédrale de Manus Celes", top: "64.8%", left: "19.8%", ytQuery: "how to get" },
+            { id: "W4", name: "Épée de la Night & Flame", type: "weapon", difficulty: "Manoir de Caria", top: "44.8%", left: "21.5%", ytQuery: "how to get" },
+            { id: "W5", name: "Voile de Lune (Moonveil Katana)", type: "weapon", difficulty: "Galerie de Gael (Caelid)", top: "69.5%", left: "55.8%", ytQuery: "how to get" },
+            { id: "W6", name: "Espadon de la Ruine", type: "weapon", difficulty: "Château du Lion Rouge", top: "81.0%", left: "64.8%", ytQuery: "how to get" },
+            { id: "W7", name: "Lame Blasphématoire", type: "weapon", difficulty: "Souvenir de Rykard", top: "31.8%", left: "20.2%", ytQuery: "how to get" },
+            { id: "W8", name: "Espadon d'Or d'Ordre", type: "weapon", difficulty: "Grotte des Forges", top: "24.5%", left: "55.2%", ytQuery: "how to get" },
+            { id: "W9", name: "Épée d'Exécution de Marais", type: "weapon", difficulty: "Bastiombre (Altus)", top: "34.5%", left: "41.5%", ytQuery: "how to get" },
+            { id: "W10", name: "Lame Sacrée", type: "weapon", difficulty: "Souvenir de la Bête d'Elden", top: "44.5%", left: "52.5%", ytQuery: "how to get" },
+
+            // ================= EQUIPEMENTS LES PLUS CÔTÉS =================
+            { id: "S1", name: "Masque Blanc (Build Saignement)", type: "stuff", difficulty: "Palais de Mohgwyn (Invasion)", top: "59.5%", left: "52.2%", ytQuery: "how to get white mask" },
+            { id: "S2", name: "Set du Grand Bouc (Max Équilibre)", type: "stuff", difficulty: "Quêtes du Manoir du Volcan", top: "28.5%", left: "25.2%", ytQuery: "bull goat armor set quest" },
+            { id: "S3", name: "Set du Loup Enragé (Iconique)", type: "stuff", difficulty: "Quêtes du Manoir du Volcan", top: "39.5%", left: "45.5%", ytQuery: "raging wolf armor set" },
+            { id: "S4", name: "Set des Sentinelles de l'Arbre", type: "stuff", difficulty: "Tombe du héros d'Auriza", top: "40.2%", left: "53.2%", ytQuery: "tree sentinel armor set" },
+            { id: "S5", name: "Set de Malenia", type: "stuff", difficulty: "Table Ronde (Après l'avoir battue)", top: "14.2%", left: "67.5%", ytQuery: "malenia armor set" },
+            { id: "S6", name: "Set des Chevaliers du Creuset", type: "stuff", difficulty: "Profondeurs de Frootbois", top: "71.0%", left: "53.8%", ytQuery: "crucible knight armor set" },
+            { id: "S7", name: "Masque de Pierre d'Éclat d'Azur", type: "stuff", difficulty: "Quête de Sellen (Mont Gelmir)", top: "33.8%", left: "25.8%", ytQuery: "azur glintstone crown" }
         ];
 
         const mainList = document.getElementById('main-boss-list');
         const optList = document.getElementById('opt-boss-list');
+        const weaponList = document.getElementById('weapon-list');
+        const stuffList = document.getElementById('stuff-list');
         const markersLayer = document.getElementById('markers-layer');
         const tooltip = document.getElementById('boss-tooltip');
         const filterButtons = document.querySelectorAll('.filter-btn');
 
-        bosses.forEach((boss, index) => {
-            const uniqueId = `boss-${boss.id}-${index}`;
-            const searchQuery = encodeURIComponent(`${boss.name} elden ring fight combat`);
+        items.forEach((item, index) => {
+            const uniqueId = `item-${item.id}-${index}`;
+            const searchQuery = encodeURIComponent(`${item.name} elden ring ${item.ytQuery}`);
             const ytUrl = `https://www.youtube.com/results?search_query=${searchQuery}`;
 
             // 1. Liste dans la sidebar
             const li = document.createElement('li');
             li.id = `li-${uniqueId}`;
-            li.setAttribute('data-type', boss.type);
+            li.setAttribute('data-type', item.type);
             
             const nameSpan = document.createElement('span');
-            nameSpan.textContent = `${boss.id}. ${boss.name}`;
+            nameSpan.textContent = `${item.id}. ${item.name}`;
             li.appendChild(nameSpan);
 
             const ytBtn = document.createElement('a');
             ytBtn.href = ytUrl;
             ytBtn.target = "_blank";
             ytBtn.className = "yt-link";
-            ytBtn.textContent = "Vidéo 🎥";
+            ytBtn.textContent = (item.type === "weapon" || item.type === "stuff") ? "Tuto 🎥" : "Vidéo 🎥";
             ytBtn.addEventListener('click', (e) => e.stopPropagation()); 
             li.appendChild(ytBtn);
 
             // 2. Marqueurs sur la carte
             const marker = document.createElement('div');
             marker.id = `marker-${uniqueId}`;
-            marker.className = `boss-number-marker marker-${boss.type}`;
-            marker.style.top = boss.top;
-            marker.style.left = boss.left;
-            marker.textContent = boss.id;
-            marker.setAttribute('data-type', boss.type);
+            marker.className = `boss-number-marker marker-${item.type}`;
+            marker.style.top = item.top;
+            marker.style.left = item.left;
+            marker.textContent = item.id;
+            marker.setAttribute('data-type', item.type);
 
             const showTooltip = () => {
-                tooltip.innerHTML = `<strong>N°${boss.id} - ${boss.name}</strong><br><div class="diff diff-${boss.difficulty.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}">Difficulté : ${boss.difficulty}</div>`;
-                tooltip.style.left = boss.left;
-                tooltip.style.top = boss.top;
+                let prefixLabel = `N°${item.id} - `;
+                let infoLabel = `Difficulté : ${item.difficulty}`;
+                let styleClass = item.difficulty.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+                if (item.type === "weapon") {
+                    prefixLabel = "⚔️ ";
+                    infoLabel = `Zone : ${item.difficulty}`;
+                    styleClass = "weapon";
+                } else if (item.type === "stuff") {
+                    prefixLabel = "🛡️ ";
+                    infoLabel = `Zone/Condition : ${item.difficulty}`;
+                    styleClass = "stuff";
+                }
+
+                tooltip.innerHTML = `<strong>${prefixLabel}${item.name}</strong><br><div class="diff diff-${styleClass}">${infoLabel}</div>`;
+                tooltip.style.left = item.left;
+                tooltip.style.top = item.top;
                 tooltip.style.display = 'block';
             };
             const hideTooltip = () => tooltip.style.display = 'none';
@@ -332,15 +395,20 @@
 
             li.addEventListener('click', handleSelect);
 
-            if (boss.type === 'main') {
+            // Distribution ordonnée dans la barre latérale
+            if (item.type === 'main') {
                 mainList.appendChild(li);
-            } else {
+            } else if (item.type === 'opt') {
                 optList.appendChild(li);
+            } else if (item.type === 'weapon') {
+                weaponList.appendChild(li);
+            } else if (item.type === 'stuff') {
+                stuffList.appendChild(li);
             }
             markersLayer.appendChild(marker);
         });
 
-        // Gestion des filtres
+        // Gestion propre de l'affichage/masquage des filtres
         filterButtons.forEach(btn => {
             btn.addEventListener('click', () => {
                 btn.classList.toggle('active');
@@ -348,7 +416,7 @@
                 const isActive = btn.classList.contains('active');
 
                 document.querySelectorAll(`.boss-number-marker[data-type="${type}"], #sidebar li[data-type="${type}"]`).forEach(el => {
-                    el.style.display = isActive ? (el.tagName === 'LI' ? 'flex' : 'flex') : 'none';
+                    el.style.display = isActive ? 'flex' : 'none';
                 });
                 tooltip.style.display = 'none';
             });
